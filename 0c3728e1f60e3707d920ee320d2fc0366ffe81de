@@ -1,0 +1,31 @@
+rakazo/LICENSE
+  s_7f97148e4a156b::t_d228ee32f54a91 1-21
+rakazo/README.md
+  s_7f97148e4a156b::t_4c995078d08a10 1-14
+rakazo/mcp.json
+  s_7f97148e4a156b::t_ee283e968e1829 1-9
+rakazo/plugin.json
+  s_7f97148e4a156b::t_a1f314187304fd 1-24
+rakazo/skills/redreplier/SKILL.md
+  s_7f97148e4a156b::t_4b1db38af77958 1-206
+rakazo/skills/redreplier/references/keywords.md
+  s_7f97148e4a156b::t_c920a7d655949d 1-35
+rakazo/skills/redreplier/references/replies.md
+  s_7f97148e4a156b::t_d9623b9f38ee49 1-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0c3728e1f60e3707d920ee320d2fc0366ffe81de",
+  "prompts": {},
+  "sessions": {
+    "s_7f97148e4a156b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "64cfe941-694b-49f0-ae85-ff9490706fab",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Taras Shynkarenko <contact@tarasshynkarenko.com>"
+    }
+  }
+}
