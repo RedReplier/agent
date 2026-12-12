@@ -12,6 +12,7 @@
   },
   "author": "RedReplier <contact@redreplier.com> (https://redreplier.com)",
   "license": "MIT",
+  "packageManager": "pnpm@12.26.0",
   "type": "module",
   "bin": {
     "redreplier-mcp": "./src/index.ts"

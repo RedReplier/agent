@@ -73,7 +73,7 @@ The full tool list, grouped by area and marked read-only or not, is in the [repo
 ## Local development
 
 ```bash
-bun install
+pnpm install
 REDREPLIER_API_TOKEN=redreplier_xxx bun run src/index.ts        # stdio (local clients)
 bun run src/index.ts --http                                      # HTTP (deployed)
 ```
