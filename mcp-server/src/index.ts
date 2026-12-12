@@ -11,29 +11,18 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import { RestClient } from './rest-client.js';
 import { withoutSchemaDialect } from './schema-dialect.js';
 import { isSetupPageRequest, sendSetupPage, type SetupPageConfig } from './setup-page.js';
-import {
-  oauthConfigFromEnv,
-  handleProtectedResourceMetadata,
-  sendUnauthorized,
-  looksLikeJwt,
-  verifyOauthJwt,
-} from './oauth.js';
+import { oauthConfigFromEnv, handleProtectedResourceMetadata, sendUnauthorized, looksLikeJwt, verifyOauthJwt } from './oauth.js';
 
 const SERVER_VERSION: string = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
-
 
 const isHttpMode = process.argv.includes('--http');
 const HTTP_PORT = parseInt(process.env.PORT ?? '3100', 10);
 
-const API_BASE_URL =
-  process.env.REDREPLIER_API_URL ?? 'https://ai.redreplier.com/ai-app/api/v1';
+const API_BASE_URL = process.env.REDREPLIER_API_URL ?? 'https://ai.redreplier.com/ai-app/api/v1';
 const API_TOKEN = process.env.REDREPLIER_API_TOKEN ?? '';
 
 if (!API_TOKEN && !isHttpMode) {
-  console.error(
-    'Error: REDREPLIER_API_TOKEN environment variable is required.\n' +
-      'Create one at https://redreplier.com/api-tokens',
-  );
+  console.error('Error: REDREPLIER_API_TOKEN environment variable is required.\n' + 'Create one at https://redreplier.com/api-tokens');
   process.exit(1);
 }
 
@@ -44,56 +33,31 @@ const oauthConfig = oauthConfigFromEnv({
   resourceName: 'RedReplier',
 });
 
-
 const MentionStatus = z.enum(['NEW', 'APPROVED', 'REJECTED']);
-const MentionSource = z.enum([
-  'REDDIT_POST',
-  'REDDIT_COMMENT',
-  'TWITTER',
-  'BLUESKY',
-  'HACKERNEWS',
-  'FACEBOOK',
-  'FACEBOOK_GROUP',
-]);
+const MentionSource = z.enum(['REDDIT_POST', 'REDDIT_COMMENT', 'TWITTER', 'BLUESKY', 'HACKERNEWS', 'FACEBOOK', 'FACEBOOK_GROUP']);
 const AlertCadenceMinutes = z.union(
-  [
-    z.literal(15),
-    z.literal(30),
-    z.literal(60),
-    z.literal(120),
-    z.literal(180),
-    z.literal(240),
-    z.literal(720),
-    z.literal(1440),
-  ],
+  [z.literal(15), z.literal(30), z.literal(60), z.literal(120), z.literal(180), z.literal(240), z.literal(720), z.literal(1440)],
   {
     errorMap: () => ({
       message: 'cadenceMinutes must be one of 15, 30, 60, 120, 180, 240, 720 or 1440',
     }),
-  },
+  }
 );
 
-const RelevanceBucket = z.enum([
-  'VERY_LOW',
-  'LOW',
-  'MEDIUM',
-  'HIGH',
-  'VERY_HIGH',
-]);
+const RelevanceBucket = z.enum(['VERY_LOW', 'LOW', 'MEDIUM', 'HIGH', 'VERY_HIGH']);
 const MentionSort = z.enum(['RELEVANCE', 'RECENT']);
-
 
 const workspaceIdField = {
   workspaceId: z
     .string()
     .optional()
     .describe(
-      'Workspace to act in: an id from list_workspaces. Omit to use the default workspace. Use the same workspaceId for every call about the same workspace, since ids from one workspace do not exist in another',
+      'Workspace to act in: an id from list_workspaces. Omit to use the default workspace. Use the same workspaceId for every call about the same workspace, since ids from one workspace do not exist in another'
     ),
 };
 
 const SERVER_INSTRUCTIONS =
-  'A sign-in can reach several workspaces, each with its own data and role. Call list_workspaces when the user names a workspace, client or organization, or when data they expect is missing, then pass that id as workspaceId on every call about it. Without workspaceId, tools act in the default workspace. A 403 with code workspace_access_denied means the workspaceId is not one this sign-in can reach; pick an id from list_workspaces. A 403 with code permission_denied means this member\'s role lacks redreplier.write, which Admin and Editor hold: stop, do not retry, and tell the user a workspace admin has to change their role. A 403 with code subscription_required means the organization\'s current RedReplier plan does not include this; tell the user and stop, do not retry. A 401 with code token_issuer_lost_access means this connection lost access to the workspace; tell the user to reconnect RedReplier, or to have a workspace member create a new API key in RedReplier settings. A 401 with code oauth_account_not_found means the sign-in email has no RedReplier account; relay the message and ask the user to reconnect with the right email. A 429 means the rate limit was hit; wait for Retry-After and do not loop.';
+  "A sign-in can reach several workspaces, each with its own data and role. Call list_workspaces when the user names a workspace, client or organization, or when data they expect is missing, then pass that id as workspaceId on every call about it. Without workspaceId, tools act in the default workspace. A 403 with code workspace_access_denied means the workspaceId is not one this sign-in can reach; pick an id from list_workspaces. A 403 with code permission_denied means this member's role lacks redreplier.write, which Admin and Editor hold: stop, do not retry, and tell the user a workspace admin has to change their role. A 403 with code subscription_required means the organization's current RedReplier plan does not include this; tell the user and stop, do not retry. A 401 with code token_issuer_lost_access means this connection lost access to the workspace; tell the user to reconnect RedReplier, or to have a workspace member create a new API key in RedReplier settings. A 401 with code oauth_account_not_found means the sign-in email has no RedReplier account; relay the message and ask the user to reconnect with the right email. A 429 means the rate limit was hit; wait for Retry-After and do not loop.";
 
 const SERVER_DESCRIPTION =
   'Find and triage public conversations on Reddit, Hacker News, X, Bluesky and Facebook that mention your product. An agent can add the websites to monitor and their keywords, list and count the AI-scored mentions, read why a mention scored as it did with a drafted reply, mark mentions as leads or noise, and set how often email alerts arrive.';
@@ -132,9 +96,7 @@ const workspaceOutput = z
       })
       .passthrough()
       .describe("This member's role in the workspace"),
-    permissions: z
-      .array(z.string())
-      .describe('What this member may do here; write tools need redreplier.write'),
+    permissions: z.array(z.string()).describe('What this member may do here; write tools need redreplier.write'),
     isDefault: z.boolean().describe('True for the workspace tools use when workspaceId is omitted'),
     current: z.boolean().describe('True for the workspace this call ran in'),
   })
@@ -145,9 +107,7 @@ const keywordOutput = z
     id: z.string().describe('Keyword ID for edit_keyword, enable_keyword, disable_keyword and delete_keyword'),
     websiteId: z.string().describe('Website this keyword belongs to'),
     value: z.string().describe('Lowercased keyword text, the value list_mentions filters on'),
-    status: z
-      .string()
-      .describe('PENDING (saved, not monitored until the plan covers it), ACTIVE, DISABLED or SUSPENDED'),
+    status: z.string().describe('PENDING (saved, not monitored until the plan covers it), ACTIVE, DISABLED or SUSPENDED'),
     createdAt: isoDateTime.describe('When the keyword was added, ISO 8601'),
     updatedAt: isoDateTime.describe('When the keyword last changed, ISO 8601'),
   })
@@ -160,13 +120,8 @@ const websiteOutput = z
     domain: z.string().describe('Domain taken from url; identifies the site in this account'),
     url: z.string().describe('Website address as saved'),
     name: z.string().nullable().describe('Display name; null when none was set'),
-    description: z
-      .string()
-      .nullable()
-      .describe('Context every new mention is scored against; null means new mentions go unscored'),
-    ignoredKeywords: z
-      .array(z.string())
-      .describe('Lowercased words and phrases; mentions containing one are hidden'),
+    description: z.string().nullable().describe('Context every new mention is scored against; null means new mentions go unscored'),
+    ignoredKeywords: z.array(z.string()).describe('Lowercased words and phrases; mentions containing one are hidden'),
     createdAt: isoDateTime.describe('When the website was added, ISO 8601'),
     updatedAt: isoDateTime.describe('When the website last changed, ISO 8601'),
     keywords: z.array(keywordOutput).describe('Every keyword on the website, in any status'),
@@ -177,31 +132,17 @@ const mentionOutput = z
   .object({
     id: z.string().describe('Mention ID for update_mention_status and explain_mention'),
     websiteId: z.string().describe('Website whose keyword matched'),
-    source: z
-      .string()
-      .describe('REDDIT_POST, REDDIT_COMMENT, TWITTER, BLUESKY, HACKERNEWS, FACEBOOK or FACEBOOK_GROUP'),
+    source: z.string().describe('REDDIT_POST, REDDIT_COMMENT, TWITTER, BLUESKY, HACKERNEWS, FACEBOOK or FACEBOOK_GROUP'),
     keyword: z.string().nullable().describe('The monitored keyword this conversation matched'),
     title: z.string().nullable().describe('Post title; null when the post has none'),
     contentText: z.string().nullable().describe('Text of the post or comment'),
-    url: z
-      .string()
-      .nullable()
-      .describe('Link to the conversation; null when the platform gives no public link'),
+    url: z.string().nullable().describe('Link to the conversation; null when the platform gives no public link'),
     author: z.string().nullable().describe("Author's public handle on that network"),
-    subreddit: z
-      .string()
-      .nullable()
-      .describe('The subreddit on Reddit, the group id on FACEBOOK_GROUP, otherwise null'),
+    subreddit: z.string().nullable().describe('The subreddit on Reddit, the group id on FACEBOOK_GROUP, otherwise null'),
     status: z.string().describe('Triage status: NEW, APPROVED or REJECTED'),
-    relevanceScore: z
-      .number()
-      .nullable()
-      .describe('AI score from 0 to 100, higher means more worth a reply; null until scored'),
+    relevanceScore: z.number().nullable().describe('AI score from 0 to 100, higher means more worth a reply; null until scored'),
     relevanceReason: z.string().nullable().describe('Why the scorer chose that score; null until generated'),
-    aiReplySuggestion: z
-      .string()
-      .nullable()
-      .describe('Draft reply for a human to review before posting; null until generated'),
+    aiReplySuggestion: z.string().nullable().describe('Draft reply for a human to review before posting; null until generated'),
     tags: z.array(z.string()).describe('Tags the AI attached when explaining the mention'),
     publishedAt: isoDateTime.describe('When the author posted it, ISO 8601; null when the network gives no date'),
     ingestedAt: isoDateTime.describe('When RedReplier saved it, ISO 8601; the from and to filters use this'),
@@ -222,9 +163,7 @@ const alertSettingsOutput = z
     enabled: z.boolean().describe('Whether mention digest emails are sent'),
     cadenceMinutes: z.number().int().describe('Digest interval in effect, in minutes'),
     minIntervalMinutes: z.number().int().describe('Fastest cadence the plan allows, in minutes'),
-    availableCadences: z
-      .array(z.number().int())
-      .describe('Cadences, in minutes, that update_alert_settings accepts on this plan'),
+    availableCadences: z.array(z.number().int()).describe('Cadences, in minutes, that update_alert_settings accepts on this plan'),
   })
   .passthrough();
 
@@ -234,8 +173,7 @@ const mentionStatusDescription =
 const scoreBucketsDescription =
   'Score bands to include, combined with OR. Each band covers a range of the 0-100 relevance score: VERY_LOW under 10, LOW 10-29, MEDIUM 30-49, HIGH 50-74, VERY_HIGH 75 and up. Omit for every band. The two lowest bands return rows only with includeLowRelevance set';
 
-const includeLowRelevanceDescription =
-  "Also include mentions scoring below the website's minimum score (30 by default). Omit or false to hide them";
+const includeLowRelevanceDescription = "Also include mentions scoring below the website's minimum score (30 by default). Omit or false to hide them";
 
 const minScoreDescription =
   "Relevance score a mention needs to be included, e.g. 70 for strong leads only. Setting it also drops mentions that have no score yet. It adds to the website's own minimum score rather than replacing it, so pair it with includeLowRelevance to look below that. Omit for no extra cutoff";
@@ -249,8 +187,7 @@ const fromDescription =
 const toDescription =
   'Only mentions RedReplier saved at or before this ISO 8601 datetime (ingestion time, not the post date). Omit for no upper bound';
 
-const mentionWebsiteIdDescription =
-  'Website whose mentions to read, by its id from list_websites. Omit to cover every website in the workspace';
+const mentionWebsiteIdDescription = 'Website whose mentions to read, by its id from list_websites. Omit to cover every website in the workspace';
 
 function toolResult(data: unknown) {
   return {
@@ -266,7 +203,6 @@ function toolError(error: unknown) {
     isError: true,
   };
 }
-
 
 function createMcpServer(apiClient?: RestClient): McpServer {
   const baseClient = apiClient ?? api;
@@ -285,7 +221,7 @@ function createMcpServer(apiClient?: RestClient): McpServer {
         },
       ],
     },
-    { instructions: SERVER_INSTRUCTIONS },
+    { instructions: SERVER_INSTRUCTIONS }
   );
 
   const tool = <Args extends ZodRawShape>(
@@ -297,18 +233,12 @@ function createMcpServer(apiClient?: RestClient): McpServer {
       outputSchema: ZodRawShape;
       annotations: ToolAnnotations;
     },
-    handler: (
-      args: z.objectOutputType<Args, ZodTypeAny>,
-      client: RestClient,
-    ) => Promise<CallToolResult>,
+    handler: (args: z.objectOutputType<Args, ZodTypeAny>, client: RestClient) => Promise<CallToolResult>
   ) => {
     const inputSchema: ZodRawShape = { ...config.inputSchema, ...workspaceIdField };
     return server.registerTool(name, { ...config, inputSchema }, async (args) => {
       const { workspaceId, ...rest } = args as { workspaceId?: string };
-      return handler(
-        rest as z.objectOutputType<Args, ZodTypeAny>,
-        baseClient.forWorkspace(workspaceId),
-      );
+      return handler(rest as z.objectOutputType<Args, ZodTypeAny>, baseClient.forWorkspace(workspaceId));
     });
   };
 
@@ -319,9 +249,7 @@ function createMcpServer(apiClient?: RestClient): McpServer {
       description:
         'List the workspaces this sign-in can act in, across every organization the user belongs to. Returns { workspaces } with one entry per workspace: id, name, organization { id, name }, role { key, name }, permissions, isDefault and current. Call this when the user names a workspace, client or organization, or when data they expect is missing, then pass the matching id as workspaceId to every other tool. Without workspaceId, tools act in the workspace marked current. An API key belongs to one workspace, so it lists only that one. Takes no arguments.',
       inputSchema: {},
-      outputSchema: resultSchema(
-        z.object({ workspaces: z.array(workspaceOutput) }).passthrough(),
-      ),
+      outputSchema: resultSchema(z.object({ workspaces: z.array(workspaceOutput) }).passthrough()),
       annotations: {
         readOnlyHint: true,
         idempotentHint: true,
@@ -336,9 +264,8 @@ function createMcpServer(apiClient?: RestClient): McpServer {
       } catch (error) {
         return toolError(error);
       }
-    },
+    }
   );
-
 
   tool(
     'list_websites',
@@ -347,9 +274,7 @@ function createMcpServer(apiClient?: RestClient): McpServer {
       description:
         "List the user's own websites saved in their RedReplier account, each with its URL, name, description, ignore list (ignoredKeywords), and the keywords the user set up for it (ID, text, and status). Reads the account's saved settings only. Use get_website for one website when you have its ID. The website and keyword IDs are the inputs for the other tools.",
       inputSchema: {},
-      outputSchema: resultSchema(
-        z.object({ websites: z.array(websiteOutput) }).passthrough(),
-      ),
+      outputSchema: resultSchema(z.object({ websites: z.array(websiteOutput) }).passthrough()),
       annotations: {
         readOnlyHint: true,
         idempotentHint: true,
@@ -363,7 +288,7 @@ function createMcpServer(apiClient?: RestClient): McpServer {
       } catch (error) {
         return toolError(error);
       }
-    },
+    }
   );
 
   tool(
@@ -389,7 +314,7 @@ function createMcpServer(apiClient?: RestClient): McpServer {
       } catch (error) {
         return toolError(error);
       }
-    },
+    }
   );
 
   tool(
@@ -399,9 +324,7 @@ function createMcpServer(apiClient?: RestClient): McpServer {
       description:
         'Add the user\'s own website to their RedReplier account so RedReplier can find public posts on Reddit, Hacker News, X, Bluesky, and Facebook that mention its keywords. The domain must be new to this account: a duplicate returns 400, and re-adding a domain removed with delete_website revives that record. description is the context every mention is scored against. Omit it and RedReplier reads the website\'s public homepage to write one, spending one AI generation from the plan quota; if that read fails or the quota is exhausted the site is created with description null and its mentions go unscored (reason "Scoring skipped: website description missing"), so check the response and set one with update_website or analyze_website. Pass your own description to skip that step. Returns the new website with its id, domain, description, ignoredKeywords and keywords. Initial keywords are saved as PENDING and stay PENDING until add_keywords or enable_keyword activates them within the plan. AI-suggested keywords are added in the background and show up on the website later. Returns 400 when the plan has no website slots left.',
       inputSchema: {
-        url: z
-          .string()
-          .describe('Address of the user\'s website including the scheme, e.g. "https://example.com". Its domain identifies the site'),
+        url: z.string().describe('Address of the user\'s website including the scheme, e.g. "https://example.com". Its domain identifies the site'),
         name: z
           .string()
           .optional()
@@ -411,14 +334,14 @@ function createMcpServer(apiClient?: RestClient): McpServer {
           .max(100)
           .optional()
           .describe(
-            'Words or phrases whose mentions to look for. Saved as PENDING; activate them with add_keywords or enable_keyword. Omit to start with none',
+            'Words or phrases whose mentions to look for. Saved as PENDING; activate them with add_keywords or enable_keyword. Omit to start with none'
           ),
         description: z
           .string()
           .max(5000)
           .optional()
           .describe(
-            'Product summary the AI scores every mention against. Omit to have RedReplier write one from the homepage (one AI generation); an empty string stores none and leaves new mentions unscored. Draft one with analyze_website',
+            'Product summary the AI scores every mention against. Omit to have RedReplier write one from the homepage (one AI generation); an empty string stores none and leaves new mentions unscored. Draft one with analyze_website'
           ),
       },
       outputSchema: resultSchema(websiteOutput),
@@ -435,7 +358,7 @@ function createMcpServer(apiClient?: RestClient): McpServer {
       } catch (error) {
         return toolError(error);
       }
-    },
+    }
   );
 
   tool(
@@ -445,10 +368,7 @@ function createMcpServer(apiClient?: RestClient): McpServer {
       description:
         "Update a monitored website's display name, description, or ignore list. Only the fields you pass change: omitted fields keep their value, and an empty description clears it. The description is the context the AI scores every new mention against, so keep it an accurate summary of the product; mentions already scored are not rescored. Use analyze_website to draft a description from the live site before saving it here. ignoredKeywords replaces the whole ignore list (the same list as the RedReplier app's ignore settings): any mention whose title or text contains one of these words or phrases, ignoring case, disappears from list_mentions and count_mentions, and new matches are hidden as they arrive. To add or remove one entry, read the current ignoredKeywords with get_website, edit that list, and send all of it back; [] clears the list and brings every hidden mention back. Confirm with the user before removing entries. URL and keywords cannot change through this tool: use add_keywords, edit_keyword, or disable_keyword for keywords. Returns the updated website with its ignoredKeywords and keyword list.",
       inputSchema: {
-        websiteId: z
-          .string()
-          .uuid()
-          .describe('ID of the website to change, from list_websites or the id create_website returned'),
+        websiteId: z.string().uuid().describe('ID of the website to change, from list_websites or the id create_website returned'),
         name: z
           .string()
           .optional()
@@ -463,7 +383,7 @@ function createMcpServer(apiClient?: RestClient): McpServer {
           .max(100)
           .optional()
           .describe(
-            'Words or phrases whose mentions to hide, e.g. ["hiring", "job post"]. This becomes the whole ignore list, replacing the old one, so include every entry to keep. [] clears it; omit to keep the current list',
+            'Words or phrases whose mentions to hide, e.g. ["hiring", "job post"]. This becomes the whole ignore list, replacing the old one, so include every entry to keep. [] clears it; omit to keep the current list'
           ),
       },
       outputSchema: resultSchema(websiteOutput),
@@ -480,7 +400,7 @@ function createMcpServer(apiClient?: RestClient): McpServer {
       } catch (error) {
         return toolError(error);
       }
-    },
+    }
   );
 
   tool(
@@ -509,7 +429,7 @@ function createMcpServer(apiClient?: RestClient): McpServer {
       } catch (error) {
         return toolError(error);
       }
-    },
+    }
   );
 
   tool(
@@ -517,20 +437,16 @@ function createMcpServer(apiClient?: RestClient): McpServer {
     {
       title: 'Draft Website Description',
       description:
-        'Read the public homepage of the user\'s website and return an AI-written business description as { description }, without creating or changing any website. Use it to draft or preview the text before create_website or update_website, then pass the result as their description. Consumes one AI generation from the monthly quota unless a precomputed description already exists for that domain, and refunds it if generation fails. Returns 400 when the quota is exhausted or url is not a valid URL, and an error when the page has too little readable text.',
+        "Read the public homepage of the user's website and return an AI-written business description as { description }, without creating or changing any website. Use it to draft or preview the text before create_website or update_website, then pass the result as their description. Consumes one AI generation from the monthly quota unless a precomputed description already exists for that domain, and refunds it if generation fails. Returns 400 when the quota is exhausted or url is not a valid URL, and an error when the page has too little readable text.",
       inputSchema: {
-        url: z
-          .string()
-          .describe('Address of the user\'s website whose homepage to read, including the scheme, e.g. "https://example.com"'),
+        url: z.string().describe('Address of the user\'s website whose homepage to read, including the scheme, e.g. "https://example.com"'),
       },
       outputSchema: resultSchema(
         z
           .object({
-            description: z
-              .string()
-              .describe('AI-written business description to pass to create_website or update_website'),
+            description: z.string().describe('AI-written business description to pass to create_website or update_website'),
           })
-          .passthrough(),
+          .passthrough()
       ),
       annotations: {
         readOnlyHint: false,
@@ -541,15 +457,12 @@ function createMcpServer(apiClient?: RestClient): McpServer {
     },
     async ({ url }, client) => {
       try {
-        return toolResult(
-          await client.post('/websites/analyze-description', { url }),
-        );
+        return toolResult(await client.post('/websites/analyze-description', { url }));
       } catch (error) {
         return toolError(error);
       }
-    },
+    }
   );
-
 
   tool(
     'add_keywords',
@@ -563,9 +476,7 @@ function createMcpServer(apiClient?: RestClient): McpServer {
           .array(z.string().max(255))
           .min(1)
           .max(100)
-          .describe(
-            'Words or phrases whose mentions to look for, e.g. ["my product", "competitor name"]',
-          ),
+          .describe('Words or phrases whose mentions to look for, e.g. ["my product", "competitor name"]'),
       },
       outputSchema: resultSchema(websiteOutput),
       annotations: {
@@ -577,13 +488,11 @@ function createMcpServer(apiClient?: RestClient): McpServer {
     },
     async ({ websiteId, keywords }, client) => {
       try {
-        return toolResult(
-          await client.post(`/websites/${websiteId}/keywords`, { keywords }),
-        );
+        return toolResult(await client.post(`/websites/${websiteId}/keywords`, { keywords }));
       } catch (error) {
         return toolError(error);
       }
-    },
+    }
   );
 
   tool(
@@ -593,15 +502,14 @@ function createMcpServer(apiClient?: RestClient): McpServer {
       description:
         "Replace a keyword's text while keeping its ID. Edits are unlimited. The new value is re-graded and replaces its matching rules; an active keyword stays active, while other keywords become active only if the current plan has space. Activating a suspended keyword also queues public-network searches and ranking checks. Monitoring alerts are synchronized. Case-only changes are a no-op; duplicate values on the same website fail. Previous text and matching rules are overwritten.",
       inputSchema: {
-        keywordId: z
-          .string()
-          .uuid()
-          .describe('ID of the keyword to change, from the keywords list in list_websites or get_website'),
+        keywordId: z.string().uuid().describe('ID of the keyword to change, from the keywords list in list_websites or get_website'),
         value: z
           .string()
           .min(1)
           .max(255)
-          .describe('The new word or phrase to look for, e.g. "acme crm". RedReplier trims and lowercases it. Another keyword on the same website with the same text makes the call fail'),
+          .describe(
+            'The new word or phrase to look for, e.g. "acme crm". RedReplier trims and lowercases it. Another keyword on the same website with the same text makes the call fail'
+          ),
       },
       outputSchema: resultSchema(keywordOutput),
       annotations: {
@@ -617,7 +525,7 @@ function createMcpServer(apiClient?: RestClient): McpServer {
       } catch (error) {
         return toolError(error);
       }
-    },
+    }
   );
 
   tool(
@@ -627,10 +535,7 @@ function createMcpServer(apiClient?: RestClient): McpServer {
       description:
         'Set one keyword to DISABLED and stop matching new mentions. Keeps its stored mentions and synchronizes monitoring alerts. Use enable_keyword to resume monitoring within the current entitlement, or delete_keyword to permanently erase the keyword and its mentions. Disabling an active keyword frees a plan slot, so the oldest pending keyword that now fits the plan may become active, which queues public-network searches and ranking checks. An already disabled keyword is returned unchanged. This tool does not charge, refund, or change the subscription.',
       inputSchema: {
-        keywordId: z
-          .string()
-          .uuid()
-          .describe('ID of the keyword to pause, from the keywords list in list_websites or get_website'),
+        keywordId: z.string().uuid().describe('ID of the keyword to pause, from the keywords list in list_websites or get_website'),
       },
       outputSchema: resultSchema(keywordOutput),
       annotations: {
@@ -646,7 +551,7 @@ function createMcpServer(apiClient?: RestClient): McpServer {
       } catch (error) {
         return toolError(error);
       }
-    },
+    }
   );
 
   tool(
@@ -675,7 +580,7 @@ function createMcpServer(apiClient?: RestClient): McpServer {
       } catch (error) {
         return toolError(error);
       }
-    },
+    }
   );
 
   tool(
@@ -685,10 +590,7 @@ function createMcpServer(apiClient?: RestClient): McpServer {
       description:
         'Permanently delete one keyword in any status, together with every mention it produced. There is no undo and no restore: disable_keyword pauses a keyword and keeps its mentions, edit_keyword fixes a SUSPENDED value, and delete_website drops a whole site. Deleting an active keyword frees a plan slot, so the oldest pending keyword that now fits the plan may become active, which queues public-network searches and ranking checks; this tool does not issue a refund or change the subscription. Confirm with the user first and name the keyword, not just the ID. Returns { deleted: true }; 404 if the ID is unknown to this account.',
       inputSchema: {
-        keywordId: z
-          .string()
-          .uuid()
-          .describe('ID of the keyword to erase, from the keywords list in list_websites or get_website'),
+        keywordId: z.string().uuid().describe('ID of the keyword to erase, from the keywords list in list_websites or get_website'),
       },
       outputSchema: resultSchema(deletedOutput),
       annotations: {
@@ -704,7 +606,7 @@ function createMcpServer(apiClient?: RestClient): McpServer {
       } catch (error) {
         return toolError(error);
       }
-    },
+    }
   );
 
   tool(
@@ -722,7 +624,7 @@ function createMcpServer(apiClient?: RestClient): McpServer {
             remaining: z.number().int().describe('-1 when unlimited'),
             unlimited: z.boolean(),
           })
-          .passthrough(),
+          .passthrough()
       ),
       annotations: {
         readOnlyHint: true,
@@ -737,9 +639,8 @@ function createMcpServer(apiClient?: RestClient): McpServer {
       } catch (error) {
         return toolError(error);
       }
-    },
+    }
   );
-
 
   tool(
     'list_mentions',
@@ -757,29 +658,24 @@ function createMcpServer(apiClient?: RestClient): McpServer {
           .array(z.string())
           .optional()
           .describe(
-            'Keyword texts whose mentions to include: the value field of a keyword in list_websites or get_website, not its id. Each must match the whole keyword, ignoring case, so "crm" does not match "best crm". Omit for every keyword',
+            'Keyword texts whose mentions to include: the value field of a keyword in list_websites or get_website, not its id. Each must match the whole keyword, ignoring case, so "crm" does not match "best crm". Omit for every keyword'
           ),
         sources: z.array(MentionSource).optional().describe(sourcesDescription),
         sort: MentionSort.optional().describe(
-          'Order of the rows: RELEVANCE puts the highest score first, RECENT the newest first. Omit for RELEVANCE',
+          'Order of the rows: RELEVANCE puts the highest score first, RECENT the newest first. Omit for RELEVANCE'
         ),
         from: z.string().optional().describe(fromDescription),
         to: z.string().optional().describe(toDescription),
-        limit: z
-          .number()
-          .int()
-          .min(1)
-          .max(500)
-          .optional()
-          .default(50)
-          .describe('Page size: how many mentions to return in this call'),
+        limit: z.number().int().min(1).max(500).optional().default(50).describe('Page size: how many mentions to return in this call'),
         offset: z
           .number()
           .int()
           .min(0)
           .optional()
           .default(0)
-          .describe('How many matching mentions to skip, for reading the next page: add limit to it after each call and stop once it reaches total. Omit to start at the first mention'),
+          .describe(
+            'How many matching mentions to skip, for reading the next page: add limit to it after each call and stop once it reaches total. Omit to start at the first mention'
+          ),
       },
       outputSchema: resultSchema(
         z
@@ -789,7 +685,7 @@ function createMcpServer(apiClient?: RestClient): McpServer {
             limit: z.number().int(),
             offset: z.number().int(),
           })
-          .passthrough(),
+          .passthrough()
       ),
       annotations: {
         readOnlyHint: true,
@@ -804,7 +700,7 @@ function createMcpServer(apiClient?: RestClient): McpServer {
       } catch (error) {
         return toolError(error);
       }
-    },
+    }
   );
 
   tool(
@@ -823,7 +719,7 @@ function createMcpServer(apiClient?: RestClient): McpServer {
           .array(z.string())
           .optional()
           .describe(
-            'Keyword texts whose mentions to count: the value field of a keyword in list_websites or get_website, not its id. Each must match the whole keyword, ignoring case. Omit for every keyword',
+            'Keyword texts whose mentions to count: the value field of a keyword in list_websites or get_website, not its id. Each must match the whole keyword, ignoring case. Omit for every keyword'
           ),
         sources: z.array(MentionSource).optional().describe(sourcesDescription),
         from: z.string().optional().describe(fromDescription),
@@ -832,12 +728,9 @@ function createMcpServer(apiClient?: RestClient): McpServer {
       outputSchema: resultSchema(
         z
           .object({
-            total: z
-              .number()
-              .int()
-              .describe('Mentions matching the filters after the default exclusions'),
+            total: z.number().int().describe('Mentions matching the filters after the default exclusions'),
           })
-          .passthrough(),
+          .passthrough()
       ),
       annotations: {
         readOnlyHint: true,
@@ -852,7 +745,7 @@ function createMcpServer(apiClient?: RestClient): McpServer {
       } catch (error) {
         return toolError(error);
       }
-    },
+    }
   );
 
   tool(
@@ -864,7 +757,7 @@ function createMcpServer(apiClient?: RestClient): McpServer {
       inputSchema: {
         mentionId: z.string().uuid().describe('ID of the mention to triage, from list_mentions'),
         status: MentionStatus.describe(
-          'Your verdict on the mention. APPROVED records it as a real lead, REJECTED records it as noise and hides it from default lists, NEW puts it back to unreviewed',
+          'Your verdict on the mention. APPROVED records it as a real lead, REJECTED records it as noise and hides it from default lists, NEW puts it back to unreviewed'
         ),
       },
       outputSchema: resultSchema(mentionOutput),
@@ -877,13 +770,11 @@ function createMcpServer(apiClient?: RestClient): McpServer {
     },
     async ({ mentionId, status }, client) => {
       try {
-        return toolResult(
-          await client.patch(`/mentions/${mentionId}/status`, { status }),
-        );
+        return toolResult(await client.patch(`/mentions/${mentionId}/status`, { status }));
       } catch (error) {
         return toolError(error);
       }
-    },
+    }
   );
 
   tool(
@@ -895,9 +786,7 @@ function createMcpServer(apiClient?: RestClient): McpServer {
       inputSchema: {
         mentionId: z.string().uuid().describe('Mention to explain, by its id from list_mentions'),
       },
-      outputSchema: resultSchema(
-        mentionOutput.describe('The mention with relevanceReason, tags and aiReplySuggestion filled in'),
-      ),
+      outputSchema: resultSchema(mentionOutput.describe('The mention with relevanceReason, tags and aiReplySuggestion filled in')),
       annotations: {
         readOnlyHint: false,
         idempotentHint: true,
@@ -911,9 +800,8 @@ function createMcpServer(apiClient?: RestClient): McpServer {
       } catch (error) {
         return toolError(error);
       }
-    },
+    }
   );
-
 
   tool(
     'get_alert_settings',
@@ -936,7 +824,7 @@ function createMcpServer(apiClient?: RestClient): McpServer {
       } catch (error) {
         return toolError(error);
       }
-    },
+    }
   );
 
   tool(
@@ -947,11 +835,9 @@ function createMcpServer(apiClient?: RestClient): McpServer {
         'Turn mention email alerts on or off and set how often the digest is sent. enabled is required on every call. A cadenceMinutes faster than the plan floor is silently raised to the floor. Both settings are replaced on every call: omitting cadenceMinutes resets it to the fastest cadence the plan allows, so pass the current value when only toggling enabled. Use get_alert_settings for availableCadences before calling. Returns the settings now in effect: enabled, cadenceMinutes after any raise to the plan floor, minIntervalMinutes (the fastest cadence the plan allows) and availableCadences, so no follow-up read is needed.',
       inputSchema: {
         enabled: z.boolean().describe('true sends mention digest emails, false stops them'),
-        cadenceMinutes: AlertCadenceMinutes
-          .optional()
-          .describe(
-            'How often digest emails go out, in minutes, e.g. 60 for hourly or 1440 for daily. Use a value from availableCadences in get_alert_settings; anything faster than the plan allows is raised to the plan\'s fastest. Omit to reset to the plan\'s fastest cadence',
-          ),
+        cadenceMinutes: AlertCadenceMinutes.optional().describe(
+          "How often digest emails go out, in minutes, e.g. 60 for hourly or 1440 for daily. Use a value from availableCadences in get_alert_settings; anything faster than the plan allows is raised to the plan's fastest. Omit to reset to the plan's fastest cadence"
+        ),
       },
       outputSchema: resultSchema(alertSettingsOutput),
       annotations: {
@@ -967,12 +853,11 @@ function createMcpServer(apiClient?: RestClient): McpServer {
       } catch (error) {
         return toolError(error);
       }
-    },
+    }
   );
 
   return server;
 }
-
 
 const SSE_ACCEPT = 'application/json, text/event-stream';
 
@@ -1006,13 +891,7 @@ const readJsonBody = (req: IncomingMessage): Promise<unknown> =>
     req.on('error', reject);
   });
 
-const sendJsonRpcError = (
-  res: ServerResponse,
-  status: number,
-  id: JsonRpcRequest['id'],
-  code: number,
-  message: string,
-) => {
+const sendJsonRpcError = (res: ServerResponse, status: number, id: JsonRpcRequest['id'], code: number, message: string) => {
   res.writeHead(status, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify({ jsonrpc: '2.0', id: id ?? null, error: { code, message } }));
 };
@@ -1024,7 +903,7 @@ const sendMethodNotAllowed = (res: ServerResponse) => {
       jsonrpc: '2.0',
       id: null,
       error: { code: -32000, message: 'Method not allowed. This server is stateless and takes POST only.' },
-    }),
+    })
   );
 };
 
@@ -1051,8 +930,7 @@ async function main() {
         res.writeHead(204, {
           'Access-Control-Allow-Origin': '*',
           'Access-Control-Allow-Methods': 'POST, GET, DELETE, OPTIONS',
-          'Access-Control-Allow-Headers':
-            'Content-Type, Authorization, mcp-session-id',
+          'Access-Control-Allow-Headers': 'Content-Type, Authorization, mcp-session-id',
         });
         res.end();
         return;
@@ -1099,9 +977,7 @@ async function main() {
 
         // Extract Bearer token from the incoming request
         const authHeader = req.headers.authorization ?? '';
-        const bearerToken = authHeader.startsWith('Bearer ')
-          ? authHeader.slice(7)
-          : authHeader;
+        const bearerToken = authHeader.startsWith('Bearer ') ? authHeader.slice(7) : authHeader;
 
         if (!bearerToken && oauthConfig.oauthRequired) {
           sendUnauthorized(oauthConfig, res, 'Authentication required');
@@ -1164,9 +1040,7 @@ async function main() {
     });
 
     httpServer.listen(HTTP_PORT, () => {
-      console.error(
-        `RedReplier MCP server (HTTP) listening on port ${HTTP_PORT}`,
-      );
+      console.error(`RedReplier MCP server (HTTP) listening on port ${HTTP_PORT}`);
       console.error(`Connect with: https://your-domain/mcp`);
     });
   } else {

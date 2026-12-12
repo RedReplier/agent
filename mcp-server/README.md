@@ -57,10 +57,10 @@ npx skills add redreplier/agent
 
 ### Environment Variables
 
-| Variable | Required | Description |
-|---|---|---|
+| Variable               | Required  | Description                                                                                                                         |
+| ---------------------- | --------- | ----------------------------------------------------------------------------------------------------------------------------------- |
 | `REDREPLIER_API_TOKEN` | For stdio | API token from [redreplier.com/api-tokens](https://redreplier.com/api-tokens). The hosted HTTP server takes it per request instead. |
-| `REDREPLIER_API_URL` | No | Custom API base URL (defaults to production) |
+| `REDREPLIER_API_URL`   | No        | Custom API base URL (defaults to production)                                                                                        |
 
 ## Workspaces
 

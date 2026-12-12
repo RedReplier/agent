@@ -1,0 +1,4 @@
+[fmt]
+printWidth = 150
+singleQuote = true
+trailingComma = "es5"
